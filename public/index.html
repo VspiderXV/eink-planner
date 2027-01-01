@@ -1,0 +1,254 @@
+<!doctype html>
+<!--
+  Single-page UI for the E-Ink Planner Generator. Conventions used by app.js:
+  - every control has a `name`; the name -> value map of the form is the whole app state
+    (it is saved, put in the share link and sent to the local server)
+  - data-i18n / data-i18n-ph / data-i18n-title : text translated by i18n.js
+  - data-requires="goals habits" : element is only visible while one of those page chips is ticked
+  - data-list="habits" : repeatable one-line list editor (hidden field + generated rows)
+  - no inline scripts or styles and no external resources (the server sends a strict Content-Security-Policy)
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E-Ink Planner Generator</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="logo"></span><b>Planner</b><span class="thin" data-i18n="brand_tag">for e-ink</span></div>
+  <div class="bar-actions">
+    <div class="seg small uilang" id="uiLang" role="group" aria-label="Website language">
+      <label><input type="radio" name="uiLang" value="en" checked><span>EN</span></label>
+      <label><input type="radio" name="uiLang" value="es"><span>ES</span></label>
+    </div>
+    <button type="button" class="ghost" id="share" data-i18n="share" data-i18n-title="share_title">Copy share link</button>
+    <button type="button" class="ghost" id="reset" data-i18n="reset">Reset</button>
+    <button type="button" class="primary js-generate" data-i18n="generate">Generate PDF</button>
+  </div>
+</header>
+
+<div class="hero">
+  <h1 data-i18n="hero_h">Your planner, built for your e-ink tablet.</h1>
+  <p data-i18n="hero_p"></p>
+</div>
+
+<div class="layout">
+  <form id="form" autocomplete="off" class="settings">
+
+    <details class="card sect" open>
+      <summary><h2><i>1</i> <span data-i18n="s_device">Device &amp; orientation</span></h2></summary>
+      <div class="sect-body">
+      <div class="seg" id="brandSeg">
+        <label><input type="radio" name="brand" value="Supernote"><span>Supernote</span></label>
+        <label><input type="radio" name="brand" value="Boox" checked><span>Boox</span></label>
+        <label><input type="radio" name="brand" value="reMarkable"><span>reMarkable</span></label>
+      </div>
+      <label class="field"><span data-i18n="model">Model</span> <select name="device"></select></label>
+      <div class="label" data-i18n="orientation">Orientation</div>
+      <div class="seg">
+        <label><input type="radio" name="orientation" value="portrait" checked><span data-i18n="portrait">Portrait</span></label>
+        <label><input type="radio" name="orientation" value="landscape"><span data-i18n="landscape">Landscape</span></label>
+      </div>
+    </div></details>
+
+    <details class="card sect" open>
+      <summary><h2><i>2</i> <span data-i18n="s_period">Period</span></h2></summary>
+      <div class="sect-body">
+      <div class="row">
+        <label class="field w120"><span data-i18n="year">Year</span> <input type="number" name="year" min="1970" max="2200" required></label>
+        <div class="field grow"><span>&nbsp;</span>
+          <div class="pills" id="presets">
+            <button type="button" class="pill" data-preset="year" data-i18n="full_year">Full year</button>
+            <button type="button" class="pill" data-preset="q0">Q1</button>
+            <button type="button" class="pill" data-preset="q1">Q2</button>
+            <button type="button" class="pill" data-preset="q2">Q3</button>
+            <button type="button" class="pill" data-preset="q3">Q4</button>
+            <select id="monthPreset" class="pill-select" aria-label="Month"></select>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <label class="field"><span data-i18n="start_date">Start date</span> <input type="date" name="startDate" required></label>
+        <label class="field"><span data-i18n="end_date">End date</span> <input type="date" name="endDate" required></label>
+      </div>
+      <p class="hint"><span id="periodInfo" class="strong"></span> &middot; <span data-i18n="period_hint"></span></p>
+    </div></details>
+
+    <details class="card sect" open>
+      <summary><h2><i>3</i> <span data-i18n="s_pages">Pages</span></h2></summary>
+      <div class="sect-body">
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="cover" checked><span data-i18n="cover">Cover</span></label>
+        <label class="chip"><input type="checkbox" name="sec_year" checked><span data-i18n="c_year">Year</span></label>
+        <label class="chip"><input type="checkbox" name="sec_quarter"><span data-i18n="c_quarter">Quarter</span></label>
+        <label class="chip"><input type="checkbox" name="sec_month" checked><span data-i18n="c_month">Month</span></label>
+        <label class="chip"><input type="checkbox" name="sec_week" checked><span data-i18n="c_week">Week</span></label>
+        <label class="chip"><input type="checkbox" name="sec_day" checked><span data-i18n="c_day">Day</span></label>
+        <label class="chip"><input type="checkbox" name="sec_meetings" checked><span data-i18n="c_meetings">Meetings</span></label>
+        <label class="chip"><input type="checkbox" name="sec_todo" checked><span data-i18n="c_todo">To-do</span></label>
+        <label class="chip"><input type="checkbox" name="sec_habits" checked><span data-i18n="c_habits">Habits</span></label>
+        <label class="chip"><input type="checkbox" name="sec_food"><span data-i18n="c_food">Food log</span></label>
+        <label class="chip"><input type="checkbox" name="sec_goals"><span data-i18n="c_goals">Goals</span></label>
+        <label class="chip"><input type="checkbox" name="sec_budget"><span data-i18n="c_budget">Budget</span></label>
+        <label class="chip"><input type="checkbox" name="sec_braindump"><span data-i18n="c_braindump">Brain dump</span></label>
+        <label class="chip"><input type="checkbox" name="sec_notes" checked><span data-i18n="c_notes">Notes</span></label>
+      </div>
+
+      <details class="opt collapse" id="coverOpts">
+          <summary><span class="t" data-i18n="cover_settings">Hardcover settings</span><span class="peek" id="coverPeek"></span></summary>
+          <div class="row" id="coverFields">
+            <label class="field grow"><span data-i18n="cover_title">Cover title</span> <input type="text" name="coverTitle" maxlength="40" data-i18n-ph="planner" placeholder="Planner"></label>
+            <label class="field grow"><span data-i18n="cover_name">Name / subtitle</span> <input type="text" name="coverSubtitle" maxlength="60" data-i18n-ph="optional" placeholder="optional"></label>
+          </div>
+          <label class="switch sub" id="coverBtnSwitch"><input type="checkbox" name="coverButton" checked><span class="track"></span><b data-i18n="cover_button">"Open planner" button</b><small data-i18n="cover_button_sub">A link on the cover that jumps to the first page</small></label>
+        </details>
+
+      <div class="opt" data-requires="goals">
+        <div class="label" data-i18n="c_goals">Goals</div>
+        <div class="row">
+          <label class="field"><span data-i18n="goals_pages">Goal pages</span> <input type="number" name="goalsPages" min="1" max="20" value="1"></label>
+          <label class="field"><span data-i18n="goals_per_page">Goals per page</span> <input type="number" name="goalsPerPage" min="1" max="10" value="5"></label>
+        </div>
+      </div>
+
+      <details class="opt collapse" data-requires="habits" data-list="habits" data-ph="habit_ph" data-add="add_habit">
+        <summary><span class="t" data-i18n="habits_lbl">Habits</span><small data-i18n="habits_hint">up to 10</small><span class="peek"></span></summary>
+        <input type="hidden" name="habits">
+        <div class="rows"></div>
+        <div class="listfoot"><button type="button" class="iconbtn add" data-role="add">+</button><span class="addlabel"></span><span class="count"></span></div>
+      </details>
+
+      <details class="opt collapse" data-requires="todo" data-list="todoNames" data-ph="list_ph" data-add="add_list">
+        <summary><span class="t" data-i18n="todo_names">To-do list names</span><small data-i18n="todo_names_hint"></small><span class="peek"></span></summary>
+        <input type="hidden" name="todoNames">
+        <div class="rows"></div>
+        <div class="listfoot"><button type="button" class="iconbtn add" data-role="add">+</button><span class="addlabel"></span><span class="count"></span></div>
+      </details>
+
+      <details>
+        <summary data-i18n="details">Page details</summary>
+        <div class="row">
+          <label class="field" data-requires="todo"><span data-i18n="todo_pages">To-do pages</span> <input type="number" name="todoPages" min="1" max="100" value="10"></label>
+          <label class="field" data-requires="notes"><span data-i18n="notes_pages">Notes pages</span> <input type="number" name="notesPages" min="1" max="200" value="20"></label>
+          <label class="field" data-requires="braindump"><span data-i18n="dump_pages">Brain dump pages</span> <input type="number" name="braindumpPages" min="1" max="50" value="3"></label>
+          <label class="field" data-requires="meetings"><span data-i18n="meeting_pages">Meeting pages</span> <input type="number" name="meetingPages" min="1" max="200" value="30"></label>
+        </div>
+        <div data-requires="day">
+          <div class="row">
+            <label class="field"><span data-i18n="day_starts">Day starts</span> <select name="startHour"></select></label>
+            <label class="field"><span data-i18n="day_ends">Day ends</span> <select name="endHour"></select></label>
+          </div>
+          <div class="label" data-i18n="slot">Schedule rows</div>
+          <div class="seg small">
+            <label><input type="radio" name="slot" value="60" checked><span data-i18n="slot60">Hourly</span></label>
+            <label><input type="radio" name="slot" value="30"><span data-i18n="slot30">Every 30 min</span></label>
+          </div>
+        </div>
+        <div data-requires="notes braindump">
+          <div class="label" data-i18n="notes_paper">Notes paper</div>
+          <div class="seg small">
+            <label><input type="radio" name="notesPaper" value="lined" checked><span data-i18n="lined">Lined</span></label>
+            <label><input type="radio" name="notesPaper" value="dotted"><span data-i18n="dotted">Dotted</span></label>
+            <label><input type="radio" name="notesPaper" value="grid"><span data-i18n="grid">Grid</span></label>
+            <label><input type="radio" name="notesPaper" value="blank"><span data-i18n="blank">Blank</span></label>
+          </div>
+        </div>
+        <div data-requires="meetings">
+          <div class="label" data-i18n="meet_mode">Meeting pages</div>
+          <div class="seg small">
+            <label><input type="radio" name="meetingMode" value="numbered" checked><span data-i18n="numbered">Numbered</span></label>
+            <label><input type="radio" name="meetingMode" value="weekly"><span data-i18n="weekly">Weekly (dated)</span></label>
+          </div>
+          <div class="row" id="weeklyFields">
+            <label class="field grow"><span data-i18n="meet_name">Meeting name</span> <input type="text" name="meetingName" maxlength="40"></label>
+            <label class="field grow"><span data-i18n="meet_day">Meeting day</span> <select name="meetingDay"></select></label>
+          </div>
+        </div>
+      </details>
+    </div></details>
+
+    <details class="card sect" open>
+      <summary><h2><i>4</i> <span data-i18n="s_layout">Layout</span></h2></summary>
+      <div class="sect-body">
+      <div class="label" data-i18n="tabs">Navigation tabs</div>
+      <div class="seg">
+        <label><input type="radio" name="tabSide" value="left"><span data-i18n="left">Left</span></label>
+        <label><input type="radio" name="tabSide" value="right" checked><span data-i18n="right">Right</span></label>
+      </div>
+      <div class="label" data-i18n="week_start">Week starts on</div>
+      <div class="seg">
+        <label><input type="radio" name="weekStart" value="monday" checked><span data-i18n="monday">Monday</span></label>
+        <label><input type="radio" name="weekStart" value="sunday"><span data-i18n="sunday">Sunday</span></label>
+      </div>
+      <div class="label" data-i18n="time_format">Time format</div>
+      <div class="seg">
+        <label><input type="radio" name="timeFormat" value="12" checked><span data-i18n="t12">12-hour</span></label>
+        <label><input type="radio" name="timeFormat" value="24"><span data-i18n="t24">24-hour</span></label>
+        <label><input type="radio" name="timeFormat" value="none"><span data-i18n="tnone">No times</span></label>
+      </div>
+    </div></details>
+
+    <details class="card sect" open>
+      <summary><h2><i>5</i> <span data-i18n="s_lang">Planner language &amp; holidays</span></h2></summary>
+      <div class="sect-body">
+      <div class="label" data-i18n="planner_lang">Planner language</div>
+      <div class="seg">
+        <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
+        <label><input type="radio" name="lang" value="es"><span>Español</span></label>
+      </div>
+      <label class="field"><span data-i18n="holidays">Mark holidays for</span> <select name="country"></select></label>
+    </div></details>
+
+    <details class="card sect" open>
+      <summary><h2><i>6</i> <span data-i18n="s_style">Style</span></h2></summary>
+      <div class="sect-body">
+      <div class="styles">
+        <label class="style">
+          <input type="radio" name="style" value="simple" checked>
+          <span class="swatch simple"><b data-i18n="simple">Simple</b><i></i><i></i><i></i></span>
+          <small data-i18n="simple_d"></small>
+        </label>
+        <label class="style">
+          <input type="radio" name="style" value="elegant">
+          <span class="swatch elegant"><b data-i18n="elegant">Elegant</b><em></em><i></i><i></i></span>
+          <small data-i18n="elegant_d"></small>
+        </label>
+        <label class="style">
+          <input type="radio" name="style" value="modern">
+          <span class="swatch modern"><b data-i18n="modern">Modern</b><i></i><i></i><i></i></span>
+          <small data-i18n="modern_d"></small>
+        </label>
+      </div>
+    </div></details>
+  </form>
+
+  <aside class="preview">
+    <div class="preview-head">
+      <div class="ptabs" id="ptabs"></div>
+      <span class="badge" id="devInfo"></span>
+    </div>
+    <div class="stage">
+      <div class="bezel" id="bezel" data-dev="">
+        <div class="screen">
+          <canvas id="canvas" width="10" height="10"></canvas>
+          <div class="busy" id="busy" data-i18n="m_updating">Updating…</div>
+        </div>
+      </div>
+    </div>
+    <div class="pfoot">
+      <div>
+        <div class="fname" id="filename"></div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </div>
+      <button type="button" class="primary js-generate" data-i18n="generate">Generate PDF</button>
+    </div>
+  </aside>
+</div>
+
+<div class="toast" id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

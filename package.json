@@ -1,0 +1,35 @@
+{
+  "name": "eink-planner",
+  "version": "1.0.0",
+  "description": "Local web app that generates hyperlinked PDF planners for Supernote, Boox and reMarkable e-ink tablets. Runs entirely on your own computer.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.js"
+  },
+  "keywords": [
+    "e-ink",
+    "planner",
+    "pdf",
+    "supernote",
+    "boox",
+    "remarkable",
+    "hyperlinked-pdf"
+  ],
+  "author": "",
+  "license": "AGPL-3.0-only",
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.3.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VspiderXV/eink-planner.git"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

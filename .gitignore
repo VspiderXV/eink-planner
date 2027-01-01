@@ -1,0 +1,10 @@
+node_modules/
+test-out/
+*.log
+server.err
+reference-site/
+.DS_Store
+.env
+.vscode/
+.idea/
+Thumbs.db
