@@ -8,3 +8,8 @@ reference-site/
 .vscode/
 .idea/
 Thumbs.db
+
+# saved user profiles / settings: never commit
+profiles/
+*.profile.json
+planner-profiles*.json

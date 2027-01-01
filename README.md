@@ -47,6 +47,7 @@ npm start            # or double-click start.bat on Windows
 - **Live preview** drawn inside a frame that matches the selected model, scaled by its physical size (can be switched
   off); click it to view a page full screen.
 - **Share link:** copies a URL that restores every setting, so a planner can be regenerated or shared.
+- **Profiles:** save the current settings under a name in this browser and load them again later.
 
 ## Privacy and security
 
@@ -61,7 +62,7 @@ This project is designed so that your data never leaves your computer.
 - **No tracking, no database.** The server keeps nothing: the settings you submit are used to build the PDF and
   then discarded. The console only logs the generated file name and size.
 - **Where settings are stored.** In your browser only: in the page address (the *share link*) and in
-  `localStorage`. The address hash is never sent to any server. **Note:** anything you type (cover title, name,
+  `localStorage` (including your saved profiles). The address hash is never sent to any server. **Note:** anything you type (cover title, name,
   habit and list names) becomes part of a share link, so remove personal text before sharing a link.
 - **Input validation.** All settings are validated in `src/options.js` (allowed values, clamped numbers,
   maximum lengths, maximum 1100 days, maximum 4000 pages, 100 KB request body). Unexpected errors return a generic

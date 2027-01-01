@@ -1,6 +1,6 @@
 {
   "name": "eink-planner",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local web app that generates hyperlinked PDF planners for Supernote, Boox and reMarkable e-ink tablets. Runs entirely on your own computer.",
   "main": "server.js",
   "scripts": {

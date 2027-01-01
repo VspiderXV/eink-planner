@@ -2,8 +2,9 @@
  * Browser-side logic of the page (no framework, no external requests).
  *
  * Data flow:  form controls -> getState() -> payload() -> POST /api/preview | /api/generate on THIS computer.
- * Settings are saved only in the address bar (share link) and localStorage; nothing is sent anywhere else.
- * Sections: dates, state, form helpers, list editors, device frame and scale, preview, generate, init.
+ * Settings are saved only in the address bar (share link) and localStorage (last used + named profiles);
+ * nothing is sent anywhere else.
+ * Sections: dates, state, form helpers, list editors, profiles, device frame and scale, preview, generate, init.
  */
 import * as pdfjsLib from '/vendor/pdfjs/pdf.min.mjs';
 import { t, setLang, getLang, applyI18n, DAYS, MONTHS } from './i18n.js';
@@ -438,6 +439,77 @@ function load() {
   const m = /[#&]c=([^&]+)/.exec(location.hash);
   if (m) { try { return b64.dec(m[1]); } catch (_) { /* fall through */ } }
   try { return JSON.parse(localStorage.getItem('planner-prefs-v3') || 'null'); } catch (_) { return null; }
+}
+
+/* --------------------------- profiles -------------------------- */
+/** localStorage key of the named profiles: [{ name, state }]. */
+const PROFILES_KEY = 'planner-profiles';
+
+function readProfiles() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PROFILES_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((p) => p && typeof p.name === 'string' && p.state) : [];
+  } catch (_) { return []; }
+}
+
+/** Stores the list; shows a message and returns false when the browser refuses (storage full or blocked). */
+function writeProfiles(list) {
+  try { localStorage.setItem(PROFILES_KEY, JSON.stringify(list)); return true; }
+  catch (_) { toast(t('m_profile_fail')); return false; }
+}
+
+/** Fills the profile dropdown and selects `selected` when it exists. */
+function renderProfiles(selected = $('profileList').value) {
+  const names = readProfiles().map((p) => p.name).sort((a, b) => a.localeCompare(b));
+  fillSelect($('profileList'), [['', t(names.length ? 'profile_pick' : 'profile_none')], ...names.map((n) => [n, n])], false);
+  $('profileList').value = names.includes(selected) ? selected : '';
+  $('profileList').disabled = !names.length;
+  $('profileLoad').disabled = $('profileDelete').disabled = !$('profileList').value;
+  $('profileSave').disabled = !$('profileName').value.trim();
+}
+
+/** Saves every setting, dates included, under the typed name (asks before replacing a profile). */
+function saveProfile() {
+  const name = $('profileName').value.trim();
+  if (!name) return;
+  const list = readProfiles();
+  const others = list.filter((p) => p.name !== name);
+  if (others.length < list.length && !confirm(t('m_profile_replace', { name }))) return;
+  if (!writeProfiles([...others, { name, state: getState() }])) return;
+  renderProfiles(name);
+  toast(t('m_profile_saved', { name }));
+}
+
+function loadProfile() {
+  const p = readProfiles().find((x) => x.name === $('profileList').value);
+  if (!p) return;
+  setState({ ...defaults, ...p.state });
+  changed();
+  toast(t('m_profile_loaded', { name: p.name }));
+}
+
+function deleteProfile() {
+  const name = $('profileList').value;
+  if (!name || !confirm(t('m_profile_delete', { name }))) return;
+  if (!writeProfiles(readProfiles().filter((p) => p.name !== name))) return;
+  $('profileName').value = '';
+  renderProfiles('');
+}
+
+/** Wires up the profile controls. They sit inside the form but are not settings, so their events stop here. */
+function initProfiles() {
+  const box = $('profiles');
+  box.addEventListener('change', (e) => e.stopPropagation());
+  box.addEventListener('input', (e) => {
+    e.stopPropagation();
+    if (e.target.id === 'profileList') $('profileName').value = e.target.value;
+    renderProfiles();
+  });
+  $('profileName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveProfile(); } });
+  $('profileSave').onclick = saveProfile;
+  $('profileLoad').onclick = loadProfile;
+  $('profileDelete').onclick = deleteProfile;
+  renderProfiles();
 }
 
 /* ------------------------- form helpers ------------------------ */
@@ -991,6 +1063,7 @@ function applyUiLang(l) {
   applyI18n();
   fillDynamic();
   renderLists();
+  renderProfiles();
   updatePeriodInfo();
   syncDisabled();
   showEstimate(lastEstimate);
@@ -1041,9 +1114,9 @@ async function init() {
   for (const r of document.querySelectorAll('input[name=uiLang]')) r.checked = r.value === getLang();
   document.querySelectorAll('input[name=uiLang]').forEach((r) => r.addEventListener('change', () => applyUiLang(r.value)));
 
-  // the page always opens with every section collapsed except section 1
+  // the page always opens with sections 1-3 open and the rest collapsed
   localStorage.removeItem('planner-closed');
-  document.querySelectorAll('details.sect').forEach((el, i) => { el.open = i === 0; });
+  document.querySelectorAll('details.sect').forEach((el, i) => { el.open = i < 3; });
   window.addEventListener('resize', applyScale);
   // the preview area can change width without the window resizing (e.g. a scrollbar appearing)
   let stageW = 0;
@@ -1058,6 +1131,7 @@ async function init() {
     applyScale();
   };
   initViewer();
+  initProfiles();
   $('addMeet').addEventListener('click', () => { addMeeting('1', '', true); syncMeetings(); changed(); });
 
   form.addEventListener('input', changed);

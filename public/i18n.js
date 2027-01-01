@@ -3,6 +3,9 @@
  */
 export const UI = {
   en: {
+    profiles: 'Saved profiles', profile_load: 'Load', profile_delete: 'Delete', profile_save: 'Save current', profile_name: 'Profile name',
+    profile_pick: 'Choose a profile…', profile_none: 'No profiles saved yet', m_profile_saved: 'Profile “{name}” saved', m_profile_loaded: 'Profile “{name}” loaded',
+    m_profile_replace: 'Replace the profile “{name}”?', m_profile_delete: 'Delete the profile “{name}”?', m_profile_fail: 'The browser could not save the profile.',
     brand_tag: 'for e-ink', share: 'Copy share link', share_title: 'Copy a link that restores all of these settings', reset: 'Reset', generate: 'Generate PDF', ui_lang: 'Website language',
     hero_h: 'Your planner, built for your e-ink tablet.',
     hero_p: 'Hyperlinked PDF planners for Supernote, Boox and reMarkable. Pick any dates, choose the pages you need, watch the preview update, and download.',
@@ -53,6 +56,9 @@ export const UI = {
     lay_include: 'Include', lay_name: 'Section name', lay_size: 'Share of the page', lay_reset: 'Default layout', lay_need_habits: 'Select the Habits page to use this.',
   },
   es: {
+    profiles: 'Perfiles guardados', profile_load: 'Cargar', profile_delete: 'Borrar', profile_save: 'Guardar actual', profile_name: 'Nombre del perfil',
+    profile_pick: 'Elige un perfil…', profile_none: 'Aún no hay perfiles', m_profile_saved: 'Perfil «{name}» guardado', m_profile_loaded: 'Perfil «{name}» cargado',
+    m_profile_replace: '¿Reemplazar el perfil «{name}»?', m_profile_delete: '¿Borrar el perfil «{name}»?', m_profile_fail: 'El navegador no pudo guardar el perfil.',
     brand_tag: 'para e-ink', share: 'Copiar enlace', share_title: 'Copia un enlace que restaura todos estos ajustes', reset: 'Restablecer', generate: 'Generar PDF', ui_lang: 'Idioma del sitio',
     hero_h: 'Tu planificador, hecho para tu tableta e-ink.',
     hero_p: 'Planificadores PDF con hipervínculos para Supernote, Boox y reMarkable. Elige cualquier fecha, las páginas que necesitas, mira la vista previa y descarga.',

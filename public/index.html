@@ -38,6 +38,20 @@
 <div class="layout">
   <form id="form" autocomplete="off" class="settings">
 
+    <!-- named profiles, kept in this browser; these controls have no `name` so they are not part of the settings -->
+    <div class="card profiles" id="profiles">
+      <div class="label" data-i18n="profiles">Saved profiles</div>
+      <div class="prow">
+        <select id="profileList" aria-label="Saved profiles"></select>
+        <button type="button" class="pill" id="profileLoad" data-i18n="profile_load">Load</button>
+        <button type="button" class="pill" id="profileDelete" data-i18n="profile_delete">Delete</button>
+      </div>
+      <div class="prow">
+        <input type="text" id="profileName" maxlength="40" aria-label="Profile name" data-i18n-ph="profile_name" placeholder="Profile name">
+        <button type="button" class="pill" id="profileSave" data-i18n="profile_save">Save current</button>
+      </div>
+    </div>
+
     <details class="card sect" open>
       <summary><h2><i>1</i> <span data-i18n="s_device">Device &amp; orientation</span></h2></summary>
       <div class="sect-body">

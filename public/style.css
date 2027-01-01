@@ -260,6 +260,11 @@ html { scrollbar-gutter: stable; }
 .lay-row .need { grid-column: 2 / 6; color: var(--muted); font-size: 12px; }
 .lay-reset { margin-top: 14px; }
 
+/* saved profiles */
+.prow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.prow select, .prow input[type=text] { flex: 1; min-width: 0; }
+.prow .pill:disabled { background: #fcfbf9; color: var(--ink); border-color: var(--line); cursor: default; }
+
 /* collapsible section cards */
 details.card.sect { padding: 0; margin: 0; border: 1px solid var(--line); }
 .sect > summary { display: flex; align-items: center; gap: 10px; padding: 18px 22px; cursor: pointer; list-style: none; margin: 0; color: var(--ink); font-size: inherit; font-weight: inherit; }
