@@ -21,7 +21,21 @@ npm start            # or double-click start.bat on Windows
 - **Devices:** Supernote (A5 X / A6 X2 Nomad, Manta), Boox (10.3", 13.3", 7"), reMarkable (2, Paper Pro); portrait or landscape.
   The PDF page has the physical size of the screen, so the tablet shows it full-screen.
 - **Any date range** (up to about 3 years): full year, quarter, month, school term or a custom range.
-  The file is named `Planner_YEAR_DEVICE.pdf` for a whole calendar year, otherwise `Planner_START_END_DEVICE.pdf`.
+  The file is named `Planner_YEAR_DEVICE.pdf` for a whole calendar year, otherwise `Planner_START_END_DEVICE.pdf`,
+  unless you type your own name.
+- **Custom screens:** enter the page size in pixels (and the screen's PPI).
+- **Page sections:** on Day, Week, Month, Quarter, Budget, Brain dump and Meeting note pages, remove, resize, move or
+  rename sections; the Day page can also show a month calendar. Weekend shading can be switched off, and marked days can
+  be circles or squares.
+- **Toolbar space and paper spacing:** optionally keep a strip blank for the device's toolbar (approximate
+  presets for Supernote and reMarkable, or your own pixel sizes), and set the line / dot / grid spacing of note pages.
+  The planner's page margins can be set per side; toolbar space is subtracted from the margin on its side.
+  Sections can be removed from the side tabs (the Contents page is then required).
+- **Meetings:** up to 10 meeting types, each with its own pages. The page count and approximate file size are shown
+  next to the file name.
+- **Contents and overviews:** a page of large section buttons after the cover, and a year-at-a-glance page for weeks,
+  habits, food log, budget and weekly meetings. Notes, to-do, goals, brain dump and numbered meeting pages get an
+  overview with a button per page. The order of the side tabs can be changed.
 - **Pages:** Cover, Year/overview, Quarter, Month, Week (with Top 3), Day (hourly or 30-minute rows, or no times),
   Meetings (numbered, or weekly dated pages linked from the matching day), To-do (optionally named lists),
   Habits, Food log (sad / neutral / happy rating), Goals, Budget, Brain dump, Notes (lined / dotted / grid / blank).
@@ -30,7 +44,8 @@ npm start            # or double-click start.bat on Windows
 - **Holidays:** United States, Mexico, Canada, United Kingdom, Spain (or none), in English or Spanish.
 - **Options:** week starts Monday/Sunday, 12h/24h/no times, three styles (simple, elegant, modern).
 - **Website in English or Spanish** (EN/ES button). This is separate from the planner's own language.
-- **Live preview** drawn inside a frame that matches the selected model, scaled by its physical size.
+- **Live preview** drawn inside a frame that matches the selected model, scaled by its physical size (can be switched
+  off); click it to view a page full screen.
 - **Share link:** copies a URL that restores every setting, so a planner can be regenerated or shared.
 
 ## Privacy and security
@@ -50,8 +65,8 @@ This project is designed so that your data never leaves your computer.
   habit and list names) becomes part of a share link, so remove personal text before sharing a link.
 - **Input validation.** All settings are validated in `src/options.js` (allowed values, clamped numbers,
   maximum lengths, maximum 1100 days, maximum 4000 pages, 100 KB request body). Unexpected errors return a generic
-  message; stack traces stay in the server console. File names are built only from validated dates and a fixed
-  device token.
+  message; stack traces stay in the server console. A file name you type is stripped of path and reserved
+  characters and limited to 100 characters.
 - **Dependencies.** `express`, `pdf-lib` and `pdfjs-dist` (`npm audit` reports no known vulnerabilities).
   pdf.js runs with `isEvalSupported: false` and only ever opens PDFs produced by your own server.
 
@@ -67,6 +82,7 @@ If you deploy this on a network anyway (`ALLOW_REMOTE=1`), put it behind HTTPS a
 | `src/holidays.js` | Holiday rules per country (fixed dates, n-th weekday, Easter-relative) |
 | `src/i18n.js` | Text printed on the planner pages (English / Spanish) |
 | `src/devices.js` | Supported screens and their physical page size |
+| `src/layout.js` | Configurable page sections, their default shares and zones, and the side-tab order |
 | `src/errors.js` | `InputError`: validation errors that are safe to show to the user |
 | `public/` | The web page: `index.html`, `app.js`, `i18n.js` (website text), `style.css`, `devices/frames.json` |
 | `test/` | `smoke.js` (`npm test`) and developer helper scripts |

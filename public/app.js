@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 /**
  * Page-type chips. Each is a checkbox named `sec_<name>`; must match SECTION_KEYS in src/options.js.
  */
-const SECTIONS = ['year', 'quarter', 'month', 'week', 'day', 'meetings', 'todo', 'habits', 'goals', 'budget', 'braindump', 'food', 'notes'];
+const SECTIONS = ['contents', 'year', 'quarter', 'month', 'week', 'day', 'meetings', 'todo', 'habits', 'goals', 'budget', 'braindump', 'food', 'notes'];
 /** Longest allowed range in days (mirrors the server limit). */
 const MAX_DAYS = 1100;
 /** Habits offered the first time the page opens. */
@@ -32,6 +32,14 @@ let curFrame = null;
 /** Size in points of the page currently shown in the preview. */
 let pagePt = null;
 let countries = [];
+/** Page-section definitions from /api/options (see src/layout.js). */
+let layout = {};
+/** Section zones and side-tab groups from /api/options. */
+let zones = [], tabKeys = [];
+/** Toolbar size presets from /api/options (see src/devices.js). */
+let toolbars = [];
+/** Preview only: true scales the page by the device's physical size, false fills the preview area. */
+let scaleByDevice = localStorage.getItem('planner-scale') !== 'fit';
 /** Form state right after start-up; used by the Reset button. */
 let defaults = {};
 
@@ -58,6 +66,7 @@ function setRange(y1, m1, d1, y2, m2, d2) {
  */
 function applyPreset(kind) {
   const y = +form.elements.year.value || new Date().getFullYear();
+  form.elements.periodMode.value = kind === 'year' ? 'year' : 'custom';
   if (kind === 'year') setRange(y, 0, 1, y, 11, 31);
   else if (/^q\d$/.test(kind)) { const q = +kind[1]; setRange(y, q * 3, 1, y, q * 3 + 2, dim(y, q * 3 + 2)); }
   else if (/^m\d+$/.test(kind)) { const m = +kind.slice(1); setRange(y, m, 1, y, m, dim(y, m)); }
@@ -85,6 +94,283 @@ function updatePeriodInfo() {
   const el = $('periodInfo');
   if (!Number.isFinite(n) || n < 1) { el.textContent = '—'; return; }
   el.textContent = n === 1 ? t('day_one') : t('days', { n });
+}
+
+/** True when both dates cover exactly one calendar year. */
+function wholeYear(a, b) { return !!a && !!b && a.slice(5) === '01-01' && b.slice(5) === '12-31' && a.slice(0, 4) === b.slice(0, 4); }
+
+/** Hides the date inputs in full-year mode and highlights the active period button. */
+function syncPeriod() {
+  const year = form.elements.periodMode.value === 'year';
+  $('dateRow').hidden = year;
+  const y = +form.elements.year.value;
+  const a = form.elements.startDate.value, b = form.elements.endDate.value;
+  const q = [0, 1, 2, 3].find((i) => a === iso(y, i * 3, 1) && b === iso(y, i * 3 + 2, dim(y, i * 3 + 2)));
+  const active = year ? 'year' : (q === undefined ? 'custom' : 'q' + q);
+  document.querySelectorAll('#presets .pill').forEach((p) => p.classList.toggle('on', p.dataset.preset === active));
+}
+
+/* ------------------------ page sections ------------------------ */
+/** Field name of one property ('on' | 'size' | 'name') of a page section. */
+const layField = (page, key, prop) => `lay_${page}_${key}_${prop}`;
+
+/** A pair of up / down buttons that calls `move(-1 | 1)`. */
+function moveButtons(move) {
+  const box = Object.assign(document.createElement('span'), { className: 'moves' });
+  [[-1, '\u2191', 'move_up'], [1, '\u2193', 'move_down']].forEach(([delta, arrow, key]) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'iconbtn', textContent: arrow });
+    b.dataset.i18nTitle = key;
+    b.dataset.delta = delta;
+    b.onclick = () => move(delta);
+    box.appendChild(b);
+  });
+  return box;
+}
+
+/** The comma-separated order kept in the hidden field `field`, completed with any key of `keys` it leaves out. */
+function orderOf(field, keys) {
+  const listed = form.elements[field].value.split(',').filter((k) => keys.includes(k));
+  return [...new Set([...listed, ...keys])];
+}
+
+/** Swaps `key` with its neighbour among the `visible` keys and saves the new order. */
+function moveKey(field, keys, visible, key, delta) {
+  const other = visible[visible.indexOf(key) + delta];
+  if (!other) return;
+  const order = orderOf(field, keys);
+  const a = order.indexOf(key), b = order.indexOf(other);
+  [order[a], order[b]] = [order[b], order[a]];
+  form.elements[field].value = order.join(',');
+  changed();
+}
+
+/** Puts the rows of `keys` in that order before `end`, moving nothing when they already are (keeps the focus). */
+function arrangeRows(box, keys, end) {
+  const rows = keys.map((k) => box.querySelector(`[data-key="${k}"]`));
+  const now = [...box.querySelectorAll('[data-key]')];
+  if (rows.some((r, i) => r !== now[i])) rows.forEach((r) => box.insertBefore(r, end));
+}
+
+/* ------------------------ side tab order ----------------------- */
+/** Text key and page types of each side-tab group. */
+const TAB_INFO = { months: ['tab_months', ['month', 'week', 'day']] };
+const tabInfo = (k) => TAB_INFO[k] || [`c_${k}`, [k]];
+
+function buildTabOrder() {
+  const rows = $('tabOrderBox').querySelector('.rows');
+  form.elements.tabOrder.value = form.elements.tabOrder.defaultValue = tabKeys.join(',');
+  for (const k of tabKeys) {
+    const row = Object.assign(document.createElement('div'), { className: 'order-row' });
+    row.dataset.key = k;
+    const label = document.createElement('label');
+    const show = Object.assign(document.createElement('input'), { type: 'checkbox' });
+    show.dataset.i18nTitle = 'show_tab';
+    show.addEventListener('input', () => {
+      const hidden = hiddenTabs();
+      if (show.checked) hidden.delete(k); else hidden.add(k);
+      form.elements.tabHidden.value = tabKeys.filter((x) => hidden.has(x)).join(',');
+    });
+    const text = document.createElement('span');
+    text.dataset.i18n = tabInfo(k)[0];
+    label.append(show, text);
+    row.append(label, moveButtons((delta) => moveKey('tabOrder', tabKeys, visibleTabs(), k, delta)));
+    rows.appendChild(row);
+  }
+  $('tabReset').onclick = () => { form.elements.tabOrder.value = tabKeys.join(','); form.elements.tabHidden.value = ''; changed(); };
+}
+
+/** Side-tab groups the user removed. */
+const hiddenTabs = () => new Set(form.elements.tabHidden.value.split(',').filter(Boolean));
+
+/** While a selected section is missing from the side tabs, the Contents page (and its tab) cannot be switched off. */
+function syncContents() {
+  const hidden = hiddenTabs();
+  const required = visibleTabs().some((k) => k !== 'contents' && hidden.has(k));
+  const chip = form.elements.sec_contents;
+  if (required) chip.checked = true;
+  chip.disabled = required;
+  document.querySelectorAll('.js-contents-note').forEach((el) => { el.hidden = !required; });
+}
+
+/** Tab groups that the selected pages will produce, in the user's order. */
+function visibleTabs() {
+  return orderOf('tabOrder', tabKeys).filter((k) => tabInfo(k)[1].some((s) => form.elements['sec_' + s].checked));
+}
+
+function syncTabOrder() {
+  const box = $('tabOrderBox');
+  const rows = box.querySelector('.rows');
+  const visible = visibleTabs();
+  const hidden = hiddenTabs();
+  const required = form.elements.sec_contents.disabled;
+  arrangeRows(rows, orderOf('tabOrder', tabKeys), null);
+  for (const row of rows.children) {
+    const i = visible.indexOf(row.dataset.key);
+    row.hidden = i < 0;
+    const show = row.querySelector('input');
+    const locked = required && row.dataset.key === 'contents';
+    show.checked = locked || !hidden.has(row.dataset.key);
+    show.disabled = locked;
+    row.classList.toggle('off', !show.checked);
+    row.querySelector('[data-delta="-1"]').disabled = i <= 0;
+    row.querySelector('[data-delta="1"]').disabled = i === visible.length - 1;
+  }
+  box.querySelector('.peek').textContent = visible.filter((k) => !hidden.has(k) || (required && k === 'contents')).map((k) => t(tabInfo(k)[0])).join(' \u00b7 ');
+}
+
+/* ------------------------ section editors ---------------------- */
+/** Text key of a section's title ('calendar' means something else on the day page). */
+const sectionKey = (page, key) => (page === 'day' && key === 'calendar' ? 'sn_calendar_day' : 'sn_' + key);
+
+/** Where a section sits horizontally: 'left', 'right' or 'full' (some defaults depend on the orientation). */
+function sideOf(page, d) {
+  const v = form.elements[layField(page, d.key, 'pos')].value;
+  return v === 'auto' ? d.auto[isLandscape() ? 1 : 0] : v;
+}
+
+/**
+ * The page order after moving section `key` one step up (-1) or down (+1), or null when it cannot move that way.
+ * A left / right section passes the next one in its own column (or a full-width one); a full-width section passes
+ * a whole two-column row. This way every press changes the page.
+ */
+function movedOrder(page, key, delta) {
+  const order = orderOf(`lay_${page}_order`, layout[page].map((d) => d.key));
+  const active = activeSections(page);
+  const side = (k) => { const d = active.find((x) => x.key === k); return d && sideOf(page, d); };
+  const shown = order.filter(side);
+  const mine = side(key);
+  if (!mine) return null;
+  let i = shown.indexOf(key) + delta;
+  if (mine !== 'full') while (shown[i] && side(shown[i]) !== mine && side(shown[i]) !== 'full') i += delta;
+  else if (shown[i] && side(shown[i]) !== 'full') while (shown[i + delta] && side(shown[i + delta]) !== 'full') i += delta;
+  if (!shown[i]) return null;
+  const rest = order.filter((k) => k !== key);
+  rest.splice(rest.indexOf(shown[i]) + (delta > 0 ? 1 : 0), 0, key);
+  return rest;
+}
+
+/** Builds the section editors (one row per section) inside the [data-layout] containers. */
+function buildLayout() {
+  document.querySelectorAll('[data-layout]').forEach((box) => {
+    const page = box.dataset.layout;
+    const keys = layout[page].map((d) => d.key);
+    const order = box.appendChild(Object.assign(document.createElement('input'), { type: 'hidden', name: `lay_${page}_order` }));
+    order.value = order.defaultValue = keys.join(',');
+    for (const d of layout[page]) {
+      const row = document.createElement('div');
+      row.className = 'lay-row';
+      row.dataset.key = d.key;
+      const add = (tag, props) => row.appendChild(Object.assign(document.createElement(tag), props));
+      const on = add('input', { type: 'checkbox', name: layField(page, d.key, 'on'), checked: !d.off });
+      on.defaultChecked = !d.off;
+      on.dataset.i18nTitle = 'lay_include';
+      add('b', {}).dataset.i18n = sectionKey(page, d.key);
+      const name = d.names
+        ? add('input', { type: 'text', name: layField(page, d.key, 'name'), maxLength: 30 })
+        : add('span', {});
+      if (d.names) name.dataset.i18nTitle = 'lay_name';
+      add('span', {});
+      row.appendChild(moveButtons((delta) => {
+        const next = movedOrder(page, d.key, delta);
+        if (next) { form.elements[`lay_${page}_order`].value = next.join(','); changed(); }
+      }));
+      // like the slider: the hidden field is the saved value, the list shows where the section ends up
+      const pos = add('input', { type: 'hidden', name: layField(page, d.key, 'pos') });
+      pos.value = pos.defaultValue = d.pos;
+      const side = add('select', {});
+      for (const z of zones) side.appendChild(new Option(z, z)).dataset.i18n = 'z_' + z;
+      side.dataset.i18nTitle = 'lay_pos';
+      // choosing the default placement again keeps the page's original layout
+      side.addEventListener('input', () => { pos.value = d.auto && side.value === d.auto[isLandscape() ? 1 : 0] ? 'auto' : side.value; });
+      // the stored weight is the named field; the slider shows it as a share of the sections that are on
+      const size = add('input', { type: 'hidden', name: layField(page, d.key, 'size') });
+      size.value = d.size; size.defaultValue = d.size;
+      const slider = add('input', { type: 'range', min: d.min, max: 100 });
+      slider.dataset.i18nTitle = 'lay_size';
+      slider.addEventListener('input', () => resizeSection(page, d.key, +slider.value));
+      add('output', {});
+      if (d.needs) add('small', { className: 'need' }).dataset.i18n = 'lay_need_' + d.needs;
+      box.appendChild(row);
+    }
+    const reset = Object.assign(document.createElement('button'), { type: 'button', className: 'pill lay-reset' });
+    reset.dataset.i18n = 'lay_reset';
+    reset.onclick = () => {
+      for (const d of layout[page]) {
+        setField(layField(page, d.key, 'on'), !d.off);
+        setField(layField(page, d.key, 'pos'), d.pos);
+        setField(layField(page, d.key, 'size'), d.size);
+        if (d.names) setField(layField(page, d.key, 'name'), '');
+      }
+      setField(`lay_${page}_order`, keys.join(','));
+      changed();
+    };
+    box.appendChild(reset);
+  });
+}
+
+/** Sections of `page` that will actually appear on it. */
+function activeSections(page) {
+  return layout[page].filter((d) => form.elements[layField(page, d.key, 'on')].checked && (!d.needs || form.elements['sec_' + d.needs].checked));
+}
+
+/** Gives section `key` the share `pct` and splits the rest between the others, respecting their minimums. */
+function resizeSection(page, key, pct) {
+  const active = activeSections(page);
+  const me = active.find((d) => d.key === key);
+  const others = active.filter((d) => d !== me);
+  if (!me || !others.length) return;
+  const weight = (d) => +form.elements[layField(page, d.key, 'size')].value;
+  const minSum = others.reduce((a, d) => a + d.min, 0);
+  const mine = Math.min(100 - minSum, Math.max(me.min, pct));
+  const spare = 100 - mine - minSum;
+  const over = others.map((d) => Math.max(0, weight(d) - d.min));
+  const overSum = over.reduce((a, b) => a + b, 0);
+  others.forEach((d, i) => { setField(layField(page, d.key, 'size'), Math.round(d.min + spare * (overSum ? over[i] / overSum : 1 / others.length))); });
+  setField(layField(page, key, 'size'), mine);
+}
+
+/** Refreshes the rows: shares, disabled states (the last section cannot be removed), placeholders and summaries. */
+function syncLayout() {
+  const lang = form.elements.lang.value;
+  document.querySelectorAll('[data-layout]').forEach((box) => {
+    const page = box.dataset.layout;
+    const active = activeSections(page);
+    const sum = active.reduce((a, d) => a + +form.elements[layField(page, d.key, 'size')].value, 0);
+    const peek = [];
+    const keys = layout[page].map((d) => d.key);
+    const order = orderOf(`lay_${page}_order`, keys);
+    arrangeRows(box, order, box.querySelector('.lay-reset'));
+    for (const d of order.map((k) => layout[page].find((x) => x.key === k))) {
+      const row = box.querySelector(`[data-key="${d.key}"]`);
+      const on = form.elements[layField(page, d.key, 'on')];
+      const available = !d.needs || form.elements['sec_' + d.needs].checked;
+      const shown = active.includes(d);
+      const share = shown ? Math.round((+form.elements[layField(page, d.key, 'size')].value / sum) * 100) : 0;
+      const slider = row.querySelector('input[type=range]');
+      row.classList.toggle('off', !shown);
+      on.disabled = !available || (shown && active.length === 1);
+      slider.disabled = !shown || active.length === 1;
+      slider.value = share;
+      const pos = form.elements[layField(page, d.key, 'pos')];
+      if (pos.value !== d.pos && !zones.includes(pos.value)) pos.value = d.pos; // saved by an earlier version
+      const side = row.querySelector('select');
+      side.value = sideOf(page, d);
+      side.disabled = !shown;
+      row.querySelector('[data-delta="-1"]').disabled = !movedOrder(page, d.key, -1);
+      row.querySelector('[data-delta="1"]').disabled = !movedOrder(page, d.key, 1);
+      row.querySelector('output').textContent = share + '%';
+      const need = row.querySelector('.need');
+      if (need) need.hidden = available;
+      let label = t(sectionKey(page, d.key));
+      if (d.names) {
+        const name = form.elements[layField(page, d.key, 'name')];
+        name.placeholder = d.names[lang];
+        label = name.value.trim() || label;
+      }
+      if (shown) peek.push(`${label} ${share}%`);
+    }
+    box.querySelector('.peek').textContent = peek.join(' \u00b7 ');
+  });
 }
 
 /* ---------------------------- state ---------------------------- */
@@ -140,8 +426,10 @@ const b64 = {
  */
 function persist() {
   const st = getState();
-  history.replaceState(null, '', '#c=' + b64.enc(st));
-  const { year, startDate, endDate, ...rest } = st; // dates are recomputed on the next visit unless a link is used
+  // untouched layout settings are left out so links stay short; loading fills them back in from the defaults
+  const changedOnly = Object.fromEntries(Object.entries(st).filter(([k, v]) => !(/^(lay_|tabOrder$)/.test(k) && v === defaults[k])));
+  history.replaceState(null, '', '#c=' + b64.enc(changedOnly));
+  const { year, startDate, endDate, periodMode, ...rest } = changedOnly; // dates are recomputed on the next visit unless a link is used
   localStorage.setItem('planner-prefs-v3', JSON.stringify(rest));
 }
 
@@ -171,7 +459,6 @@ function fillDynamic() {
   const hours = [...Array(24).keys()].map((h) => [h, pad(h) + ':00']);
   fillSelect(form.elements.startHour, hours, true);
   fillSelect(form.elements.endHour, hours, true);
-  fillSelect(form.elements.meetingDay, [1, 2, 3, 4, 5, 6, 0].map((d) => [d, DAYS[l][d]]), true);
   fillSelect($('monthPreset'), [['', t('month_pick')], ...MONTHS[l].map((m, i) => ['m' + i, m])], false);
   fillSelect(form.elements.country, countries.map((c) => [c.id, c.id === 'none' ? t('none') : c.name]), true);
 }
@@ -182,6 +469,7 @@ function fillModels() {
   const sel = form.elements.device;
   const prev = sel.value;
   sel.innerHTML = '';
+  if (brand === 'Custom') sel.add(new Option(brand, 'custom'));
   for (const d of devices.filter((x) => x.brand === brand)) sel.add(new Option(d.name, d.id));
   if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
 }
@@ -243,7 +531,7 @@ function renderList(name) {
   updateFoot(name);
 }
 /** Rebuilds both list editors (after loading state or changing language). */
-function renderLists() { ['habits', 'todoNames'].forEach(renderList); }
+function renderLists() { ['habits', 'todoNames'].forEach(renderList); renderMeetings(); }
 
 /**
  * Shows each option only when the page type it belongs to is selected (elements carry data-requires="goals habits ...").
@@ -255,32 +543,146 @@ function syncVisibility() {
   });
 }
 
+/* ------------------------ meeting types ------------------------ */
+/** Copies the meeting-type rows into the hidden field: one "weekday<TAB>name" line per type. */
+function syncMeetings() {
+  const rows = [...$('meetTypes').querySelectorAll('.mrow')];
+  form.elements.meetingTypes.value = rows.map((r) => `${r.querySelector('select').value}\t${r.querySelector('input').value.replace(/\s+/g, ' ')}`).join('\n');
+}
+
+function addMeeting(day, name, focus) {
+  const rows = $('meetTypes').querySelector('.rows');
+  if (rows.children.length >= LIST_MAX) return;
+  const row = Object.assign(document.createElement('div'), { className: 'mrow' });
+  const input = Object.assign(document.createElement('input'), { type: 'text', maxLength: 40, value: name, placeholder: t('meet_name') });
+  input.setAttribute('aria-label', t('meet_name'));
+  const select = document.createElement('select');
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) select.add(new Option(DAYS[getLang()][d], d));
+  select.value = day;
+  select.setAttribute('aria-label', t('meet_day'));
+  const del = Object.assign(document.createElement('button'), { type: 'button', className: 'iconbtn', textContent: '\u2212', title: t('remove') });
+  del.setAttribute('aria-label', t('remove'));
+  input.addEventListener('input', syncMeetings);
+  select.addEventListener('input', syncMeetings);
+  del.addEventListener('click', () => { row.remove(); syncMeetings(); changed(); });
+  row.append(input, select, del);
+  rows.appendChild(row);
+  if (focus) input.focus();
+}
+
+/** Rebuilds the meeting-type rows from the hidden field. */
+function renderMeetings() {
+  const lines = form.elements.meetingTypes.value.split('\n').filter(Boolean);
+  if (!lines.length) lines.push('1\t');
+  $('meetTypes').querySelector('.rows').innerHTML = '';
+  lines.slice(0, LIST_MAX).forEach((line) => { const [day, name = ''] = line.split('\t'); addMeeting(day, name, false); });
+}
+
+/** Day pickers only for weekly meetings; the last type cannot be removed. */
+function syncMeetingRows() {
+  const weekly = form.elements.meetingMode.value === 'weekly';
+  const rows = [...$('meetTypes').querySelectorAll('.mrow')];
+  rows.forEach((r) => {
+    r.querySelector('select').hidden = !weekly;
+    r.querySelector('button').disabled = rows.length === 1;
+  });
+  $('addMeet').disabled = rows.length >= LIST_MAX;
+  $('meetTypes').querySelector('.count').textContent = `${rows.length}/${LIST_MAX}`;
+  const pages = form.elements.meetingPages.closest('label');
+  pages.hidden = pages.hidden || weekly; // weekly meetings have one page per date
+}
+
+/** Shows the automatic margins in the empty fields (see the Planner constructor) and a summary of the set ones. */
+function syncMargins() {
+  const custom = form.elements.device.value === 'custom';
+  const c = customSize();
+  const d = custom ? { w: (c.w * 72) / c.ppi, h: (c.h * 72) / c.ppi, ppi: c.ppi } : currentDevice();
+  if (!d) return;
+  const s = Math.min(1.3, Math.max(0.75, Math.min(d.w, d.h) / 447));
+  const tabs = form.elements.tabSide.value;
+  const set = [];
+  [['Top', 22], ['Left', 22], ['Bottom', 18], ['Right', 22]].forEach(([side, pt]) => {
+    const el = form.elements['pageMargin' + side];
+    el.placeholder = Math.round(((side.toLowerCase() === tabs ? 10 : pt) * s * d.ppi) / 72);
+    if (el.value !== '') set.push(`${t(side.toLowerCase())} ${el.value}`);
+  });
+  $('marginsBox').querySelector('.peek').textContent = set.join(' \u00b7 ') || t('automatic');
+}
+
+/** The preset that goes with the selected device ('custom' when none is known). */
+function deviceToolbar() {
+  const p = toolbars.find((x) => x.devices.includes(form.elements.device.value));
+  return p ? p.id : 'custom';
+}
+function buildToolbar() {
+  const sel = $('toolbarSelect');
+  for (const p of toolbars) sel.add(new Option(`${p.name} (~${p.px} px)`, p.id));
+  sel.appendChild(new Option('Custom', 'custom')).dataset.i18n = 'custom';
+  // the hidden field stays empty while the choice is the device's own, so it follows a change of device
+  sel.addEventListener('input', () => { form.elements.toolbarPreset.value = sel.value === deviceToolbar() ? '' : sel.value; });
+}
+function syncToolbar() {
+  const value = form.elements.toolbarPreset.value || deviceToolbar();
+  $('toolbarOpts').hidden = !form.elements.toolbarOn.checked;
+  $('toolbarSelect').value = value;
+  $('toolbarSide').hidden = value === 'custom';
+  $('toolbarCustom').hidden = value !== 'custom';
+}
+
 /**
  * Applies the rules that depend on other controls: option visibility, cover panel, weekly-meeting fields.
  */
 function syncDisabled() {
+  syncContents();
+  syncToolbar();
+  syncMargins();
   syncVisibility();
+  $('spacingField').hidden = form.elements.notesPaper.value === 'blank';
+  syncPeriod();
+  syncLayout();
+  syncTabOrder();
+  const custom = form.elements.device.value === 'custom';
+  $('presetDevice').hidden = custom;
+  $('customDevice').hidden = !custom;
   const cover = form.elements.cover.checked;
   $('coverOpts').hidden = !cover;
   const ct = form.elements.coverTitle.value.trim() || t('planner');
   const cs = form.elements.coverSubtitle.value.trim();
   $('coverPeek').textContent = cs ? `${ct} \u00b7 ${cs}` : ct;
-  const weekly = form.elements.meetingMode.value === 'weekly';
-  form.elements.meetingName.disabled = !weekly;
-  form.elements.meetingDay.disabled = !weekly;
-  form.elements.meetingPages.disabled = weekly;
+  syncMeetingRows();
 }
 
+/** The size of the custom screen as entered, in pixels and pixels per inch. */
+function customSize() {
+  return { w: parseInt(form.elements.pixelWidth.value, 10) || 0, h: parseInt(form.elements.pixelHeight.value, 10) || 0, ppi: parseInt(form.elements.ppi.value, 10) || 227 };
+}
+/** True when the page is wider than tall. */
+function isLandscape() {
+  if (form.elements.device.value !== 'custom') return form.elements.orientation.value === 'landscape';
+  const c = customSize();
+  return c.w > c.h;
+}
 /** The device row selected in the form. */
-function currentDevice() { return devices.find((d) => d.id === form.elements.device.value); }
+function currentDevice() {
+  if (form.elements.device.value !== 'custom') return devices.find((d) => d.id === form.elements.device.value);
+  const c = customSize();
+  return { id: 'custom', brand: t('custom'), token: `Custom_${c.w}x${c.h}` };
+}
 
-/** File name the download will get; same rule as fileName() in src/options.js. */
-function filename() {
+/** Default file name without '.pdf'; same rule as fileName() in src/options.js. */
+function defaultName() {
   const d = currentDevice();
   const a = form.elements.startDate.value, b = form.elements.endDate.value;
   if (!d || !parse(a) || !parse(b)) return '';
-  const whole = a.slice(5) === '01-01' && b.slice(5) === '12-31' && a.slice(0, 4) === b.slice(0, 4);
-  return whole ? `Planner_${a.slice(0, 4)}_${d.token}.pdf` : `Planner_${a}_${b}_${d.token}.pdf`;
+  return wholeYear(a, b) ? `Planner_${a.slice(0, 4)}_${d.token}` : `Planner_${a}_${b}_${d.token}`;
+}
+
+/** Name sent by the server in Content-Disposition (which holds the sanitised version of the user's own name). */
+function downloadName(header) {
+  const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf) return decodeURIComponent(utf[1]);
+  const plain = /filename="?([^";]+)"?/.exec(header);
+  return plain ? plain[1] : `${defaultName() || 'Planner'}.pdf`;
 }
 
 /** Shows a short message at the bottom of the page. */
@@ -318,7 +720,7 @@ async function loadFrames() {
 function setFrame() {
   const bz = $('bezel');
   const id = form.elements.device.value;
-  const land = form.elements.orientation.value === 'landscape';
+  const land = isLandscape();
   bz.dataset.dev = id;
   bz.dataset.orient = land ? 'landscape' : 'portrait';
   curFrame = null;
@@ -337,16 +739,22 @@ function setFrame() {
   img.src = f.image;
 }
 
-/** Sizes the preview canvas from the device's physical size so small screens look small. */
+/**
+ * Sizes the preview canvas: from the device's physical size so small screens look small, or (toggle off) as large
+ * as fits. Depends only on the page size and the window, never on what the canvas currently holds.
+ */
 function applyScale() {
   if (!pagePt) return;
   const stage = document.querySelector('.stage');
   const bz = $('bezel');
   const REF = 593;
   const availW = stage.clientWidth - 44 - 50;
-  const availH = Math.max(320, window.innerHeight - 250 - 50);
+  // room for the top bar, the preview header (up to two rows of page buttons plus the toggle row) and the footer;
+  // a fixed figure, so the size does not change when the number of page buttons does
+  const availH = Math.max(320, window.innerHeight - 260 - 120);
   const k0 = Math.min(availW, availH) / REF;                           // px per pt for a 10.3" page
-  const k = Math.min(k0, availW / pagePt.w, availH / pagePt.h);        // never overflow the preview area
+  const fit = Math.min(availW / pagePt.w, availH / pagePt.h);
+  const k = scaleByDevice ? Math.min(k0, fit) : fit;                    // never overflow the preview area
   stage.style.minHeight = Math.round(REF * k0 + 60) + 'px';            // keep the layout from jumping between devices
   const cv = $('canvas');
   const cw = Math.round(pagePt.w * k), ch = Math.round(pagePt.h * k);
@@ -363,6 +771,14 @@ function applyScale() {
 /* ---------------------------- preview -------------------------- */
 let pdfDoc = null, loadingTask = null, pages = {}, activeKey = null, reqId = 0, renderTask = null;
 
+/** Size of the full planner as last reported by the server (null: unknown). */
+let lastEstimate = null;
+function showEstimate(e) {
+  lastEstimate = e;
+  const mb = e && e.bytes / 1048576;
+  $('estimate').textContent = e && e.pages ? t('estimate', { pages: e.pages, mb: mb.toFixed(mb < 10 ? 1 : 0) }) : '';
+}
+
 /**
  * Asks the local server for the sample pages and shows them with pdf.js. `reqId` makes sure a slow, outdated
  * response can never overwrite a newer one.
@@ -370,7 +786,7 @@ let pdfDoc = null, loadingTask = null, pages = {}, activeKey = null, reqId = 0, 
 async function refreshPreview() {
   const id = ++reqId;
   const problem = validate();
-  if (problem) { setStatus(problem, true); $('busy').classList.remove('on'); return; }
+  if (problem) { setStatus(problem, true); $('busy').classList.remove('on'); showEstimate(null); return; }
   setStatus('');
   $('busy').classList.add('on');
   try {
@@ -380,6 +796,7 @@ async function refreshPreview() {
     (res.headers.get('X-Preview-Pages') || '').split(',').filter(Boolean).forEach((p) => { const [k, n] = p.split(':'); map[k] = +n; });
     const data = new Uint8Array(await res.arrayBuffer());
     if (id !== reqId) return;
+    showEstimate({ pages: +res.headers.get('X-Planner-Pages'), bytes: +res.headers.get('X-Planner-Bytes') });
     const old = loadingTask;
     loadingTask = pdfjsLib.getDocument({ data, isEvalSupported: false });
     pdfDoc = await loadingTask.promise;
@@ -391,9 +808,31 @@ async function refreshPreview() {
     await drawPage(id);
   } catch (e) {
     if (id !== reqId) return;
+    showEstimate(null);
     setStatus(e.message, true);
     $('busy').classList.remove('on');
   }
+}
+
+/** Settings panels that belong to each preview button (none: the page has nothing to customise). */
+const PANELS = {
+  cover: ['#coverOpts'], contents: ['#tabOrderBox'], quarter: ['[data-layout=quarter]'], month: ['[data-layout=month]'],
+  week: ['[data-layout=week]'], weekov: ['[data-layout=week]'], day: ['[data-layout=day]', '#pageDetails'],
+  habits: ['[data-list=habits]'], habitsov: ['[data-list=habits]'], budget: ['[data-layout=budget]'], budgetov: ['[data-layout=budget]'],
+  todo: ['[data-list=todoNames]', '#pageDetails'], goals: ['#goalsOpts'], braindump: ['[data-layout=braindump]', '#pageDetails'],
+  meetmenu: ['#pageDetails'], meetings: ['[data-layout=meeting]', '#pageDetails'], meeting: ['[data-layout=meeting]', '#pageDetails'],
+  meetov: ['[data-layout=meeting]', '#pageDetails'], notes: ['#pageDetails'], notesov: ['#pageDetails'],
+  todoov: ['[data-list=todoNames]', '#pageDetails'], goalsov: ['#goalsOpts'], dumpov: ['[data-layout=braindump]', '#pageDetails'],
+};
+/** Opens the settings for a preview page and collapses everything else. */
+function showPanels(key) {
+  const panels = (PANELS[key] || []).map((sel) => document.querySelector(sel));
+  const target = panels[0] || $('chips');
+  const card = target.closest('details.sect');
+  document.querySelectorAll('details.sect').forEach((el) => { el.open = el === card; });
+  document.querySelectorAll('.sect-body details').forEach((el) => { el.open = panels.includes(el); });
+  // on narrow screens the preview sits above the settings, so scrolling would move it out of view
+  if (window.matchMedia('(min-width: 961px)').matches) (panels[0] || card).scrollIntoView({ block: 'start' });
 }
 
 /**
@@ -406,7 +845,7 @@ function buildTabs() {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = t('pv_' + k);
     if (k === activeKey) b.className = 'on';
-    b.onclick = () => { activeKey = k; buildTabs(); drawPage(reqId); };
+    b.onclick = () => { activeKey = k; buildTabs(); drawPage(reqId); showPanels(k); };
     box.appendChild(b);
   }
 }
@@ -432,7 +871,59 @@ async function drawPage(id) {
   pagePt = { w: base.width, h: base.height };
   applyScale();
   const d = currentDevice();
-  $('devInfo').textContent = d ? `${d.brand} · ${Math.round(base.width)}×${Math.round(base.height)} pt` : '';
+  const c = customSize();
+  const size = d && d.id === 'custom' ? `${c.w}×${c.h} px` : `${Math.round(base.width)}×${Math.round(base.height)} pt`;
+  $('devInfo').textContent = d ? `${d.brand} · ${size}` : '';
+}
+
+/* ------------------------- full screen ------------------------- */
+let viewTask = null, viewReq = 0;
+/** Draws the active sample page as large as the window allows. */
+async function drawViewer() {
+  if (!pdfDoc || !pages[activeKey]) return;
+  const id = ++viewReq;
+  try {
+    const page = await pdfDoc.getPage(pages[activeKey]);
+    const base = page.getViewport({ scale: 1 });
+    const fit = Math.min((window.innerWidth - 140) / base.width, (window.innerHeight - 70) / base.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const vp = page.getViewport({ scale: fit * dpr });
+    const off = document.createElement('canvas');
+    off.width = Math.floor(vp.width); off.height = Math.floor(vp.height);
+    if (viewTask) viewTask.cancel();
+    viewTask = page.render({ canvasContext: off.getContext('2d'), viewport: vp, canvas: off });
+    await viewTask.promise;
+    if (id !== viewReq) return;
+    const cv = $('viewCanvas');
+    cv.width = off.width; cv.height = off.height;
+    cv.style.width = Math.round(base.width * fit) + 'px'; cv.style.height = Math.round(base.height * fit) + 'px';
+    cv.getContext('2d').drawImage(off, 0, 0);
+    $('vCap').textContent = t('pv_' + activeKey);
+  } catch (_) { /* cancelled, or replaced by a newer preview */ }
+}
+/** Moves to the previous (-1) or next (+1) sample page while the viewer is open. */
+function stepViewer(delta) {
+  const keys = Object.keys(pages);
+  activeKey = keys[(keys.indexOf(activeKey) + delta + keys.length) % keys.length];
+  buildTabs();
+  drawPage(reqId);
+  drawViewer();
+}
+function openViewer() {
+  if (!pdfDoc) return;
+  $('viewer').showModal();
+  drawViewer();
+}
+/** Wires up the clickable preview and the full-screen dialog (Esc closes it natively). */
+function initViewer() {
+  const viewer = $('viewer');
+  $('screen').addEventListener('click', openViewer);
+  $('screen').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openViewer(); } });
+  viewer.addEventListener('click', () => viewer.close());
+  $('vPrev').addEventListener('click', (e) => { e.stopPropagation(); stepViewer(-1); });
+  $('vNext').addEventListener('click', (e) => { e.stopPropagation(); stepViewer(1); });
+  viewer.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') stepViewer(-1); else if (e.key === 'ArrowRight') stepViewer(1); });
+  window.addEventListener('resize', () => { if (viewer.open) drawViewer(); });
 }
 
 /* ---------------------------- generate ------------------------- */
@@ -447,8 +938,7 @@ async function generate() {
     const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || t('m_fail'));
     const blob = await res.blob();
-    const m = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
-    const name = m ? m[1] : filename();
+    const name = downloadName(res.headers.get('Content-Disposition') || '');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = name;
@@ -472,7 +962,11 @@ let timer;
  */
 function changed(e) {
   const name = e && e.target && e.target.name;
-  if (name === 'year') { if (String(form.elements.year.value).length === 4) shiftYear(); }
+  if (name === 'year') {
+    if (String(form.elements.year.value).length === 4) {
+      if (form.elements.periodMode.value === 'year') applyPreset('year'); else shiftYear();
+    }
+  }
   else if (name === 'startDate') {
     const a = parse(form.elements.startDate.value);
     if (a) {
@@ -483,8 +977,9 @@ function changed(e) {
   }
   syncDisabled();
   updatePeriodInfo();
-  $('filename').textContent = filename() ? `${t('file')}: ${filename()}` : '';
+  form.elements.fileName.placeholder = defaultName();
   persist();
+  if (name === 'fileName') return; // does not change any page
   clearTimeout(timer);
   timer = setTimeout(refreshPreview, 250);
 }
@@ -497,7 +992,8 @@ function applyUiLang(l) {
   fillDynamic();
   renderLists();
   updatePeriodInfo();
-  $('filename').textContent = filename() ? `${t('file')}: ${filename()}` : '';
+  syncDisabled();
+  showEstimate(lastEstimate);
   if (pdfDoc) buildTabs();
 }
 
@@ -509,6 +1005,13 @@ async function init() {
   const opts = await (await fetch('/api/options')).json();
   devices = opts.devices;
   countries = opts.countries;
+  layout = opts.layout;
+  zones = opts.zones;
+  tabKeys = opts.tabKeys;
+  buildLayout();
+  buildTabOrder();
+  toolbars = opts.toolbars;
+  buildToolbar();
 
   localStorage.removeItem('planner-ui-lang');
   setLang('en');   // the website always opens in English
@@ -516,7 +1019,6 @@ async function init() {
   fillDynamic();
   form.elements.startHour.value = 6;
   form.elements.endHour.value = 21;
-  form.elements.meetingDay.value = 1;
   form.elements.country.value = 'US';
   form.elements.habits.value = DEFAULT_HABITS;
   form.elements.year.value = defaultYear();
@@ -527,6 +1029,10 @@ async function init() {
   let saved = load();
   if (saved) {
     if (saved.year && !saved.startDate) { saved.startDate = `${saved.year}-01-01`; saved.endDate = `${saved.year}-12-31`; }
+    // links made before the period mode existed: work it out from their dates
+    if (!saved.periodMode && saved.startDate) saved.periodMode = wholeYear(saved.startDate, saved.endDate) ? 'year' : 'custom';
+    // settings from before there were several meeting types
+    if (!saved.meetingTypes && (saved.meetingName || saved.meetingDay)) saved.meetingTypes = `${saved.meetingDay || 1}\t${saved.meetingName || ''}`;
     setState({ ...defaults, ...saved });
     const a = parse(form.elements.startDate.value);
     if (a) form.elements.year.value = a.y;
@@ -539,8 +1045,23 @@ async function init() {
   localStorage.removeItem('planner-closed');
   document.querySelectorAll('details.sect').forEach((el, i) => { el.open = i === 0; });
   window.addEventListener('resize', applyScale);
+  // the preview area can change width without the window resizing (e.g. a scrollbar appearing)
+  let stageW = 0;
+  new ResizeObserver(([e]) => { if (e.contentRect.width !== stageW) { stageW = e.contentRect.width; applyScale(); } })
+    .observe(document.querySelector('.stage'));
+  const toggle = $('scaleToggle');
+  toggle.setAttribute('aria-pressed', String(scaleByDevice));
+  toggle.onclick = () => {
+    scaleByDevice = !scaleByDevice;
+    toggle.setAttribute('aria-pressed', String(scaleByDevice));
+    localStorage.setItem('planner-scale', scaleByDevice ? 'device' : 'fit');
+    applyScale();
+  };
+  initViewer();
+  $('addMeet').addEventListener('click', () => { addMeeting('1', '', true); syncMeetings(); changed(); });
 
   form.addEventListener('input', changed);
+  form.elements.fileName.addEventListener('input', changed); // lives outside the <form> element
   form.addEventListener('change', (e) => { if (e.target.name === 'brand') fillModels(); changed(e); });
   form.addEventListener('submit', (e) => e.preventDefault());
   document.querySelectorAll('.js-generate').forEach((b) => b.addEventListener('click', generate));
@@ -553,10 +1074,10 @@ async function init() {
     try { await navigator.clipboard.writeText(location.href); toast(t('m_link')); }
     catch (_) { prompt(t('m_copy'), location.href); }
   };
-  $('reset').onclick = () => { localStorage.removeItem('planner-prefs-v3'); setState(defaults); changed(); toast(t('m_reset')); };
+  $('reset').onclick = () => { localStorage.removeItem('planner-prefs-v3'); if (!scaleByDevice) $('scaleToggle').click(); setState(defaults); changed(); toast(t('m_reset')); };
 
   updatePeriodInfo();
-  $('filename').textContent = filename() ? `${t('file')}: ${filename()}` : '';
+  form.elements.fileName.placeholder = defaultName();
   persist();
   refreshPreview();
 }

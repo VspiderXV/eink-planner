@@ -45,17 +45,66 @@
         <label><input type="radio" name="brand" value="Supernote"><span>Supernote</span></label>
         <label><input type="radio" name="brand" value="Boox" checked><span>Boox</span></label>
         <label><input type="radio" name="brand" value="reMarkable"><span>reMarkable</span></label>
+        <label><input type="radio" name="brand" value="Custom"><span data-i18n="custom">Custom</span></label>
       </div>
-      <label class="field"><span data-i18n="model">Model</span> <select name="device"></select></label>
-      <div class="label" data-i18n="orientation">Orientation</div>
-      <div class="seg">
-        <label><input type="radio" name="orientation" value="portrait" checked><span data-i18n="portrait">Portrait</span></label>
-        <label><input type="radio" name="orientation" value="landscape"><span data-i18n="landscape">Landscape</span></label>
+      <div id="presetDevice">
+        <label class="field"><span data-i18n="model">Model</span> <select name="device"></select></label>
+        <div class="label" data-i18n="orientation">Orientation</div>
+        <div class="seg">
+          <label><input type="radio" name="orientation" value="portrait" checked><span data-i18n="portrait">Portrait</span></label>
+          <label><input type="radio" name="orientation" value="landscape"><span data-i18n="landscape">Landscape</span></label>
+        </div>
+      </div>
+      <div id="customDevice" hidden>
+        <div class="row">
+          <label class="field"><span data-i18n="px_width">Width (px)</span> <input type="number" name="pixelWidth" min="300" max="12500" value="1404"></label>
+          <label class="field"><span data-i18n="px_height">Height (px)</span> <input type="number" name="pixelHeight" min="300" max="12500" value="1872"></label>
+          <label class="field"><span data-i18n="ppi">Density (PPI)</span> <input type="number" name="ppi" min="100" max="600" value="227"></label>
+        </div>
+        <p class="hint" data-i18n="custom_hint"></p>
       </div>
     </div></details>
 
     <details class="card sect" open>
-      <summary><h2><i>2</i> <span data-i18n="s_period">Period</span></h2></summary>
+      <summary><h2><i>2</i> <span data-i18n="s_lang">Language &amp; Holidays</span></h2></summary>
+      <div class="sect-body">
+      <div class="label" data-i18n="planner_lang">Planner language</div>
+      <div class="seg">
+        <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
+        <label><input type="radio" name="lang" value="es"><span>Español</span></label>
+      </div>
+      <label class="field"><span data-i18n="holidays">Mark holidays for</span> <select name="country"></select></label>
+    </div></details>
+
+    <details class="card sect" open>
+      <summary><h2><i>3</i> <span data-i18n="s_style">Style</span></h2></summary>
+      <div class="sect-body">
+      <div class="styles">
+        <label class="style">
+          <input type="radio" name="style" value="simple" checked>
+          <span class="swatch simple"><b data-i18n="simple">Simple</b><i></i><i></i><i></i></span>
+          <small data-i18n="simple_d"></small>
+        </label>
+        <label class="style">
+          <input type="radio" name="style" value="elegant">
+          <span class="swatch elegant"><b data-i18n="elegant">Elegant</b><em></em><i></i><i></i></span>
+          <small data-i18n="elegant_d"></small>
+        </label>
+        <label class="style">
+          <input type="radio" name="style" value="modern">
+          <span class="swatch modern"><b data-i18n="modern">Modern</b><i></i><i></i><i></i></span>
+          <small data-i18n="modern_d"></small>
+        </label>
+      </div>
+      <div class="label" data-i18n="marker">Marked days</div>
+      <div class="seg">
+        <label><input type="radio" name="marker" value="circle" checked><span data-i18n="circles">Circles</span></label>
+        <label><input type="radio" name="marker" value="square"><span data-i18n="squares">Squares</span></label>
+      </div>
+    </div></details>
+
+    <details class="card sect" open>
+      <summary><h2><i>4</i> <span data-i18n="s_period">Period</span></h2></summary>
       <div class="sect-body">
       <div class="row">
         <label class="field w120"><span data-i18n="year">Year</span> <input type="number" name="year" min="1970" max="2200" required></label>
@@ -67,10 +116,12 @@
             <button type="button" class="pill" data-preset="q2">Q3</button>
             <button type="button" class="pill" data-preset="q3">Q4</button>
             <select id="monthPreset" class="pill-select" aria-label="Month"></select>
+            <button type="button" class="pill" data-preset="custom" data-i18n="custom">Custom</button>
           </div>
+          <input type="hidden" name="periodMode" value="year">
         </div>
       </div>
-      <div class="row">
+      <div class="row" id="dateRow">
         <label class="field"><span data-i18n="start_date">Start date</span> <input type="date" name="startDate" required></label>
         <label class="field"><span data-i18n="end_date">End date</span> <input type="date" name="endDate" required></label>
       </div>
@@ -78,10 +129,11 @@
     </div></details>
 
     <details class="card sect" open>
-      <summary><h2><i>3</i> <span data-i18n="s_pages">Pages</span></h2></summary>
+      <summary><h2><i>5</i> <span data-i18n="s_pages">Pages</span></h2></summary>
       <div class="sect-body">
-      <div class="chips">
+      <div class="chips" id="chips">
         <label class="chip"><input type="checkbox" name="cover" checked><span data-i18n="cover">Cover</span></label>
+        <label class="chip"><input type="checkbox" name="sec_contents" checked><span data-i18n="c_contents">Contents</span></label>
         <label class="chip"><input type="checkbox" name="sec_year" checked><span data-i18n="c_year">Year</span></label>
         <label class="chip"><input type="checkbox" name="sec_quarter"><span data-i18n="c_quarter">Quarter</span></label>
         <label class="chip"><input type="checkbox" name="sec_month" checked><span data-i18n="c_month">Month</span></label>
@@ -96,6 +148,7 @@
         <label class="chip"><input type="checkbox" name="sec_braindump"><span data-i18n="c_braindump">Brain dump</span></label>
         <label class="chip"><input type="checkbox" name="sec_notes" checked><span data-i18n="c_notes">Notes</span></label>
       </div>
+      <p class="hint note js-contents-note" data-i18n="contents_required" hidden></p>
 
       <details class="opt collapse" id="coverOpts">
           <summary><span class="t" data-i18n="cover_settings">Hardcover settings</span><span class="peek" id="coverPeek"></span></summary>
@@ -106,13 +159,23 @@
           <label class="switch sub" id="coverBtnSwitch"><input type="checkbox" name="coverButton" checked><span class="track"></span><b data-i18n="cover_button">"Open planner" button</b><small data-i18n="cover_button_sub">A link on the cover that jumps to the first page</small></label>
         </details>
 
-      <div class="opt" data-requires="goals">
-        <div class="label" data-i18n="c_goals">Goals</div>
+      <!-- one collapsible editor per page with configurable sections; rows are built by app.js -->
+      <details class="opt collapse" data-requires="quarter" data-layout="quarter"><summary><span class="t" data-i18n="lay_quarter">Quarter page sections</span><span class="peek"></span></summary></details>
+      <details class="opt collapse" data-requires="month" data-layout="month"><summary><span class="t" data-i18n="lay_month">Month page sections</span><span class="peek"></span></summary></details>
+      <details class="opt collapse" data-requires="week" data-layout="week"><summary><span class="t" data-i18n="lay_week">Week page sections</span><span class="peek"></span></summary></details>
+      <details class="opt collapse" data-requires="day" data-layout="day"><summary><span class="t" data-i18n="lay_day">Day page sections</span><span class="peek"></span></summary></details>
+
+      <details class="opt collapse" data-requires="budget" data-layout="budget"><summary><span class="t" data-i18n="lay_budget">Budget page sections</span><span class="peek"></span></summary></details>
+      <details class="opt collapse" data-requires="braindump" data-layout="braindump"><summary><span class="t" data-i18n="lay_braindump">Brain dump page sections</span><span class="peek"></span></summary></details>
+      <details class="opt collapse" data-requires="meetings" data-layout="meeting"><summary><span class="t" data-i18n="lay_meeting">Meeting note sections</span><span class="peek"></span></summary></details>
+
+      <details class="opt collapse" id="goalsOpts" data-requires="goals">
+        <summary><span class="t" data-i18n="c_goals">Goals</span></summary>
         <div class="row">
           <label class="field"><span data-i18n="goals_pages">Goal pages</span> <input type="number" name="goalsPages" min="1" max="20" value="1"></label>
           <label class="field"><span data-i18n="goals_per_page">Goals per page</span> <input type="number" name="goalsPerPage" min="1" max="10" value="5"></label>
         </div>
-      </div>
+      </details>
 
       <details class="opt collapse" data-requires="habits" data-list="habits" data-ph="habit_ph" data-add="add_habit">
         <summary><span class="t" data-i18n="habits_lbl">Habits</span><small data-i18n="habits_hint">up to 10</small><span class="peek"></span></summary>
@@ -128,7 +191,7 @@
         <div class="listfoot"><button type="button" class="iconbtn add" data-role="add">+</button><span class="addlabel"></span><span class="count"></span></div>
       </details>
 
-      <details>
+      <details id="pageDetails">
         <summary data-i18n="details">Page details</summary>
         <div class="row">
           <label class="field" data-requires="todo"><span data-i18n="todo_pages">To-do pages</span> <input type="number" name="todoPages" min="1" max="100" value="10"></label>
@@ -155,6 +218,7 @@
             <label><input type="radio" name="notesPaper" value="grid"><span data-i18n="grid">Grid</span></label>
             <label><input type="radio" name="notesPaper" value="blank"><span data-i18n="blank">Blank</span></label>
           </div>
+          <label class="field" id="spacingField"><span data-i18n="spacing">Line / dot / grid spacing (pixels)</span> <input type="number" name="paperSpacing" min="15" max="600" data-i18n-ph="automatic" placeholder="Automatic"></label>
         </div>
         <div data-requires="meetings">
           <div class="label" data-i18n="meet_mode">Meeting pages</div>
@@ -162,22 +226,70 @@
             <label><input type="radio" name="meetingMode" value="numbered" checked><span data-i18n="numbered">Numbered</span></label>
             <label><input type="radio" name="meetingMode" value="weekly"><span data-i18n="weekly">Weekly (dated)</span></label>
           </div>
-          <div class="row" id="weeklyFields">
-            <label class="field grow"><span data-i18n="meet_name">Meeting name</span> <input type="text" name="meetingName" maxlength="40"></label>
-            <label class="field grow"><span data-i18n="meet_day">Meeting day</span> <select name="meetingDay"></select></label>
+          <div class="label" data-i18n="meet_types">Meeting types</div>
+          <div id="meetTypes">
+            <input type="hidden" name="meetingTypes">
+            <div class="rows"></div>
+            <div class="listfoot"><button type="button" class="iconbtn add" id="addMeet">+</button><span class="addlabel" data-i18n="add_meet">Add meeting type</span><span class="count"></span></div>
           </div>
+          <p class="hint" data-i18n="meet_hint"></p>
         </div>
       </details>
     </div></details>
 
     <details class="card sect" open>
-      <summary><h2><i>4</i> <span data-i18n="s_layout">Layout</span></h2></summary>
+      <summary><h2><i>6</i> <span data-i18n="s_layout">Layout</span></h2></summary>
       <div class="sect-body">
       <div class="label" data-i18n="tabs">Navigation tabs</div>
       <div class="seg">
         <label><input type="radio" name="tabSide" value="left"><span data-i18n="left">Left</span></label>
         <label><input type="radio" name="tabSide" value="right" checked><span data-i18n="right">Right</span></label>
       </div>
+      <details class="opt collapse" id="tabOrderBox">
+        <summary><span class="t" data-i18n="tab_order">Side tab</span><span class="peek"></span></summary>
+        <input type="hidden" name="tabOrder">
+        <input type="hidden" name="tabHidden">
+        <p class="hint" data-i18n="tab_hint"></p>
+        <p class="hint note js-contents-note" data-i18n="contents_required" hidden></p>
+        <div class="rows"></div>
+        <button type="button" class="pill lay-reset" id="tabReset" data-i18n="tab_reset">Default</button>
+      </details>
+      <label class="switch sub"><input type="checkbox" name="toolbarOn"><span class="track"></span><b data-i18n="toolbar">Leave space for the toolbar</b><small data-i18n="toolbar_sub">Keeps a blank strip under your device's toolbar</small></label>
+      <div id="toolbarOpts" hidden>
+      <label class="field"><span data-i18n="toolbar_size">Toolbar size</span>
+        <select id="toolbarSelect"></select></label>
+      <input type="hidden" name="toolbarPreset">
+      <div id="toolbarSide">
+        <p class="hint" data-i18n="toolbar_approx"></p>
+        <div class="label" data-i18n="toolbar_side">Location</div>
+        <div class="seg small">
+          <label><input type="radio" name="toolbarSide" value="top"><span data-i18n="top">Top</span></label>
+          <label><input type="radio" name="toolbarSide" value="bottom"><span data-i18n="bottom">Bottom</span></label>
+          <label><input type="radio" name="toolbarSide" value="left" checked><span data-i18n="left">Left</span></label>
+          <label><input type="radio" name="toolbarSide" value="right"><span data-i18n="right">Right</span></label>
+        </div>
+      </div>
+      <div id="toolbarCustom">
+      <div class="label" data-i18n="margins">Empty space (pixels)</div>
+      <div class="row margins">
+        <label class="field"><span data-i18n="top">Top</span> <input type="number" name="marginTop" min="0" max="5000" value="0"></label>
+        <label class="field"><span data-i18n="left">Left</span> <input type="number" name="marginLeft" min="0" max="5000" value="0"></label>
+        <label class="field"><span data-i18n="bottom">Bottom</span> <input type="number" name="marginBottom" min="0" max="5000" value="0"></label>
+        <label class="field"><span data-i18n="right">Right</span> <input type="number" name="marginRight" min="0" max="5000" value="0"></label>
+      </div>
+      <p class="hint" data-i18n="margins_hint"></p>
+      </div>
+      </div>
+      <details class="opt collapse" id="marginsBox">
+        <summary><span class="t" data-i18n="page_margins">Page margins (pixels)</span><span class="peek"></span></summary>
+        <div class="row margins">
+          <label class="field"><span data-i18n="top">Top</span> <input type="number" name="pageMarginTop" min="0" max="5000"></label>
+          <label class="field"><span data-i18n="left">Left</span> <input type="number" name="pageMarginLeft" min="0" max="5000"></label>
+          <label class="field"><span data-i18n="bottom">Bottom</span> <input type="number" name="pageMarginBottom" min="0" max="5000"></label>
+          <label class="field"><span data-i18n="right">Right</span> <input type="number" name="pageMarginRight" min="0" max="5000"></label>
+        </div>
+        <p class="hint" data-i18n="page_margins_hint"></p>
+      </details>
       <div class="label" data-i18n="week_start">Week starts on</div>
       <div class="seg">
         <label><input type="radio" name="weekStart" value="monday" checked><span data-i18n="monday">Monday</span></label>
@@ -189,58 +301,33 @@
         <label><input type="radio" name="timeFormat" value="24"><span data-i18n="t24">24-hour</span></label>
         <label><input type="radio" name="timeFormat" value="none"><span data-i18n="tnone">No times</span></label>
       </div>
-    </div></details>
-
-    <details class="card sect" open>
-      <summary><h2><i>5</i> <span data-i18n="s_lang">Planner language &amp; holidays</span></h2></summary>
-      <div class="sect-body">
-      <div class="label" data-i18n="planner_lang">Planner language</div>
-      <div class="seg">
-        <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
-        <label><input type="radio" name="lang" value="es"><span>Español</span></label>
-      </div>
-      <label class="field"><span data-i18n="holidays">Mark holidays for</span> <select name="country"></select></label>
-    </div></details>
-
-    <details class="card sect" open>
-      <summary><h2><i>6</i> <span data-i18n="s_style">Style</span></h2></summary>
-      <div class="sect-body">
-      <div class="styles">
-        <label class="style">
-          <input type="radio" name="style" value="simple" checked>
-          <span class="swatch simple"><b data-i18n="simple">Simple</b><i></i><i></i><i></i></span>
-          <small data-i18n="simple_d"></small>
-        </label>
-        <label class="style">
-          <input type="radio" name="style" value="elegant">
-          <span class="swatch elegant"><b data-i18n="elegant">Elegant</b><em></em><i></i><i></i></span>
-          <small data-i18n="elegant_d"></small>
-        </label>
-        <label class="style">
-          <input type="radio" name="style" value="modern">
-          <span class="swatch modern"><b data-i18n="modern">Modern</b><i></i><i></i><i></i></span>
-          <small data-i18n="modern_d"></small>
-        </label>
-      </div>
+      <label class="switch sub"><input type="checkbox" name="highlightWeekends" checked><span class="track"></span><b data-i18n="weekends">Highlight weekends</b><small data-i18n="weekends_sub">Shade Saturdays and Sundays</small></label>
     </div></details>
   </form>
 
   <aside class="preview">
     <div class="preview-head">
       <div class="ptabs" id="ptabs"></div>
-      <span class="badge" id="devInfo"></span>
+      <div class="preview-tools">
+        <button type="button" class="toggle" id="scaleToggle" aria-pressed="true" data-i18n="scale" data-i18n-title="scale_title">Scale live preview</button>
+        <span class="badge" id="devInfo"></span>
+      </div>
     </div>
     <div class="stage">
       <div class="bezel" id="bezel" data-dev="">
-        <div class="screen">
+        <div class="screen" id="screen" role="button" tabindex="0" data-i18n-title="zoom">
           <canvas id="canvas" width="10" height="10"></canvas>
           <div class="busy" id="busy" data-i18n="m_updating">Updating…</div>
         </div>
       </div>
     </div>
     <div class="pfoot">
-      <div>
-        <div class="fname" id="filename"></div>
+      <div class="pfoot-info">
+        <div class="fname-row">
+          <label class="fname"><span data-i18n="file">File</span>
+            <input type="text" name="fileName" form="form" maxlength="100" autocomplete="off" spellcheck="false"><span>.pdf</span></label>
+          <span class="badge" id="estimate"></span>
+        </div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
       </div>
       <button type="button" class="primary js-generate" data-i18n="generate">Generate PDF</button>
@@ -248,6 +335,13 @@
   </aside>
 </div>
 
+<dialog class="viewer" id="viewer">
+  <button type="button" class="vbtn vclose" id="vClose" aria-label="Close">&times;</button>
+  <button type="button" class="vbtn vprev" id="vPrev" aria-label="Previous page">&lsaquo;</button>
+  <canvas id="viewCanvas"></canvas>
+  <button type="button" class="vbtn vnext" id="vNext" aria-label="Next page">&rsaquo;</button>
+  <div class="vcap" id="vCap"></div>
+</dialog>
 <div class="toast" id="toast"></div>
 <script type="module" src="app.js"></script>
 </body>

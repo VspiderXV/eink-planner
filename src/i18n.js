@@ -33,6 +33,7 @@ const INITIALS = {
  */
 const STR = {
   en: {
+    contents: 'Contents', weeks: 'Weeks', tabWeek: 'Weeks', tabContents: 'Index',
     home: 'Home', year: 'Year', month: 'Month', week: 'Week', day: 'Day',
     wk: 'Wk', todo: 'To-do list', habits: 'Habits', meetings: 'Meetings', notes: 'Notes',
     tabTodo: 'To-do', tabHabits: 'Habits', tabMeet: 'Meet', tabNotes: 'Notes',
@@ -50,6 +51,7 @@ const STR = {
     brainDump: 'Brain dump', tabDump: 'Dump', dumpFree: 'Everything on your mind', dumpSort: 'Sort it', doNow: 'Do now', dSchedule: 'Schedule', delegate: 'Delegate', drop: 'Drop',
   },
   es: {
+    contents: 'Contenido', weeks: 'Semanas', tabWeek: 'Semanas', tabContents: 'Índice',
     home: 'Inicio', year: 'Año', month: 'Mes', week: 'Semana', day: 'Día',
     wk: 'Sem', todo: 'Lista de tareas', habits: 'Hábitos', meetings: 'Reuniones', notes: 'Notas',
     tabTodo: 'Tareas', tabHabits: 'Hábitos', tabMeet: 'Reun.', tabNotes: 'Notas',

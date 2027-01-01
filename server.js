@@ -16,11 +16,13 @@
  */
 const path = require('path');
 const express = require('express');
-const { DEVICES } = require('./src/devices');
+const { DEVICES, TOOLBARS } = require('./src/devices');
 const { COUNTRIES } = require('./src/holidays');
 const { normalize, fileName, STYLES, PAPERS } = require('./src/options');
 const { generatePlanner, generatePreview } = require('./src/planner');
 const { InputError } = require('./src/errors');
+const { LAYOUT, ZONES, TAB_KEYS } = require('./src/layout');
+const { STR } = require('./src/i18n');
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -84,8 +86,13 @@ app.use(express.static(path.join(__dirname, 'public'), { dotfiles: 'deny' }));
 /** Static lists the front-end needs to build its form (single source of truth lives in ./src). */
 app.get('/api/options', (req, res) => {
   res.json({
-    devices: DEVICES.map(({ id, brand, name, token, w, h }) => ({ id, brand, name, token, w, h })),
+    devices: DEVICES.map(({ id, brand, name, token, w, h, ppi }) => ({ id, brand, name, token, w, h, ppi })),
     countries: COUNTRIES, styles: STYLES, papers: PAPERS,
+    toolbars: TOOLBARS,
+    zones: ZONES, tabKeys: TAB_KEYS,
+    // page sections, each with its default heading per planner language
+    layout: Object.fromEntries(Object.entries(LAYOUT).map(([page, defs]) => [page,
+      defs.map((d) => ({ ...d, names: d.str ? { en: STR.en[d.str], es: STR.es[d.str] } : null }))])),
   });
 });
 
@@ -104,16 +111,15 @@ const route = (fn) => async (req, res) => {
   }
 };
 
-/** Builds the full planner and returns it as a PDF download named Planner_YEAR_DEVICE.pdf. */
+/** Builds the full planner and returns it as a PDF download (see fileName() in src/options.js). */
 app.post('/api/generate', route(async (req, res) => {
   const opts = normalize(req.body);
   const t0 = Date.now();
   const pdf = await generatePlanner(opts);
-  const filename = fileName(opts); // built only from validated dates and a fixed device token
+  const filename = fileName(opts); // sanitised in src/options.js
   console.log(`Generated ${filename} (${(pdf.length / 1024).toFixed(0)} KB) in ${Date.now() - t0} ms`);
+  res.attachment(filename); // sets Content-Type and an encoding-safe Content-Disposition
   res.set({
-    'Content-Type': 'application/pdf',
-    'Content-Disposition': `attachment; filename="${filename}"`,
     'Content-Length': pdf.length,
     'Cache-Control': 'no-store',
   });
@@ -123,10 +129,13 @@ app.post('/api/generate', route(async (req, res) => {
 /**
  * Live preview: a PDF that only renders one sample page per page type.
  * Header X-Preview-Pages = "key:page,key:page,..." (1-based page numbers in that PDF).
+ * Headers X-Planner-Pages / X-Planner-Bytes = page count and approximate size of the full planner.
  */
 app.post('/api/preview', route(async (req, res) => {
-  const { bytes, samples } = await generatePreview(normalize(req.body));
+  const { bytes, samples, estimate } = await generatePreview(normalize(req.body));
   res.set({
+    'X-Planner-Pages': estimate.pages,
+    'X-Planner-Bytes': estimate.bytes,
     'Content-Type': 'application/pdf',
     'X-Preview-Pages': samples.map((x) => `${x.key}:${x.page + 1}`).join(','),
     'Cache-Control': 'no-store',
