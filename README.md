@@ -4,6 +4,11 @@ A small web app that runs **on your own computer** and builds a hyperlinked PDF 
 **Supernote**, **Boox** and **reMarkable** e-ink tablets. Pick a device, a date range, the pages you need,
 a style and a language, watch the live preview, then download `Planner_YEAR_DEVICE.pdf`.
 
+<p align="center">
+  <img src="Screenshot.png" alt="Webpage screenshot" width="500">
+</p>
+
+
 ## Quick start
 
 Requires [Node.js](https://nodejs.org) 18 or newer.
